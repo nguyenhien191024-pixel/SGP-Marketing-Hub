@@ -1,0 +1,93 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const PASSWORD = "E2e-Admin-Passw0rd";
+
+async function login(page: Page, email: string) {
+  await page.goto("/login");
+  await page.locator("#email").fill(email);
+  await page.locator("#password").fill(PASSWORD);
+  await Promise.all([page.waitForURL((u) => !u.pathname.startsWith("/login")), page.locator("button[type=submit]").click()]);
+}
+
+test("unauthenticated users are redirected to login", async ({ page }) => {
+  await page.goto("/calendar");
+  await expect(page).toHaveURL(/\/login/);
+});
+
+test("content → approval → schedule workflow with server-side guards", async ({ browser }) => {
+  const title = `E2E Gửi hàng đi Úc ${Date.now()}`;
+
+  // 1. Creator (admin) creates content and writes a caption
+  const admin = await browser.newPage();
+  await login(admin, "admin@sgp.local");
+  await admin.goto("/calendar?view=table");
+  await admin.getByRole("button", { name: "Tạo nội dung" }).first().click();
+  await admin.locator("#title").fill(title);
+  await admin.locator("#publishDate").fill("2027-01-15");
+  await admin.getByRole("button", { name: "Tạo & mở Studio" }).click();
+  await admin.waitForURL(/\/studio\//);
+  await admin.locator("#caption").fill("Gửi hàng đi Úc: kiểm tra danh mục hàng trước khi đóng gói. Inbox để được tư vấn.");
+  await expect(admin.getByText(/Đã lưu \d/)).toBeVisible();
+
+  // 2. Scheduling before approval is blocked (UI disables it; server re-checks via checkMove)
+  await expect(admin.getByLabel("Trạng thái").locator('option[value="scheduled"]')).toBeDisabled();
+
+  // 3. Request approval
+  await admin.getByRole("button", { name: "Gửi duyệt" }).first().click();
+  await admin.locator("#message").fill("Nhờ check thông tin hàng cấm đi Úc.");
+  await admin.getByRole("dialog").getByRole("button", { name: "Gửi duyệt" }).click();
+  await expect(admin.getByText("Chờ duyệt").first()).toBeVisible();
+  const studioUrl = admin.url();
+
+  // 4. Reviewer approves in Approval Center
+  const ctx = await browser.newContext();
+  const reviewer = await ctx.newPage();
+  await login(reviewer, "reviewer@sgp.local");
+  const contentId = studioUrl.split("/studio/")[1];
+  await reviewer.goto(`/approvals?focus=${contentId}`);
+  await expect(reviewer.getByRole("button", { name: new RegExp(title) })).toHaveAttribute("aria-expanded", "true");
+  await reviewer.getByRole("button", { name: "Phê duyệt" }).click();
+  await expect(reviewer.getByText("Không có nội dung chờ duyệt")).toBeVisible();
+
+  // Reviewer has no create rights (UI hidden + server enforced)
+  await reviewer.goto("/calendar");
+  await expect(reviewer.getByRole("button", { name: "Tạo nội dung" })).toHaveCount(0);
+
+  // 5. Now the creator can schedule
+  await admin.goto(studioUrl);
+  await expect(admin.getByText("Đã duyệt").first()).toBeVisible();
+  await admin.getByLabel("Trạng thái").selectOption("scheduled");
+  await expect(admin.getByLabel("Trạng thái")).toHaveValue("scheduled");
+
+  // 6. Editing approved copy invalidates the approval
+  await admin.locator("#caption").fill("Nội dung đã sửa sau khi duyệt.");
+  await expect(admin.getByText(/cần gửi duyệt lại/i).first()).toBeVisible();
+  await admin.reload();
+  await expect(admin.getByLabel("Trạng thái")).toHaveValue("revision");
+  await ctx.close();
+});
+
+test("viewer is read-only across modules", async ({ page }) => {
+  await login(page, "viewer@sgp.local");
+  await page.goto("/ideas");
+  await expect(page.getByRole("button", { name: "Thêm ý tưởng" })).toHaveCount(0);
+  await page.goto("/settings");
+  await expect(page.getByRole("button", { name: "Thêm thành viên" })).toHaveCount(0);
+  const res = await page.request.get("/api/export/backup");
+  expect(res.status()).toBe(403);
+});
+
+test("admin can manage ideas and convert one into content", async ({ page }) => {
+  await login(page, "admin@sgp.local");
+  await page.goto("/ideas");
+  await page.getByRole("button", { name: "Thêm ý tưởng" }).first().click();
+  const idea = `Ý tưởng E2E ${Date.now()}`;
+  await page.locator("#f-title").fill(idea);
+  await page.getByRole("dialog").getByRole("button", { name: "Lưu" }).click();
+  await expect(page.getByRole("heading", { name: idea })).toBeVisible();
+  const card = page.locator("div.rounded-lg", { has: page.getByRole("heading", { name: idea }) });
+  await card.getByRole("button", { name: "Chuyển thành nội dung" }).click();
+  await page.getByRole("button", { name: "Tạo & mở Studio" }).click();
+  await page.waitForURL(/\/studio\//);
+  await expect(page.getByLabel("Tiêu đề nội dung")).toHaveValue(idea);
+});
