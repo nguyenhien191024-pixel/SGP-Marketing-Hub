@@ -82,6 +82,9 @@ export async function ensureSystemData(db: DB) {
 
 async function seedUsers(db: DB) {
   const email = (process.env.SEED_ADMIN_EMAIL || "admin@sgp.local").toLowerCase();
+  if (process.env.NODE_ENV === "production" && (process.env.SEED_ADMIN_PASSWORD ?? "").length < 10) {
+    throw new Error("SEED_ADMIN_PASSWORD (min 10 characters) must be set to create the first admin in production.");
+  }
   const password = process.env.SEED_ADMIN_PASSWORD || randomPassword(14);
   const lines = [`Administrator: ${email} / ${password}`];
 

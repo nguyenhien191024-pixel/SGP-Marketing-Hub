@@ -8,7 +8,7 @@
 -- NO policies for those roles: Data API requests are denied by default.
 -- The server connects as the `postgres` role (table owner), which bypasses RLS.
 --
--- Run after `npm run db:migrate`:  psql "$DATABASE_URL" -f supabase/rls.sql
+-- Applied automatically by migration drizzle/0001_enable_rls.sql. Manual re-run (optional):  psql "$DATABASE_URL" -f supabase/rls.sql
 -- Re-run whenever a new table is added (and add it below).
 
 alter table public."activity_log" enable row level security;

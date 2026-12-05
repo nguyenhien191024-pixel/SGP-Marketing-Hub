@@ -200,3 +200,43 @@ export async function saveForbiddenTerms(input: unknown): Promise<ActionResult<n
     return ok(null, `Đã lưu ${list.length} cụm từ`);
   });
 }
+
+/* ---------------- Workspace data import (one-time) ---------------- */
+
+/**
+ * Loads the workspace business data file (same format as seed/private/workspace.json) into an
+ * empty production database. Admin only, runs once, all-or-nothing.
+ */
+export async function importWorkspaceFile(formData: FormData): Promise<ActionResult<null>> {
+  return safeAction(async () => {
+    const user = await requirePermission("settings.manage");
+    const file = formData.get("file");
+    if (!(file instanceof File) || file.size === 0) return fail("Chọn file .json.");
+    if (file.size > 3 * 1024 * 1024) return fail("File tối đa 3 MB.");
+    let data: unknown;
+    try {
+      data = JSON.parse(await file.text());
+    } catch {
+      return fail("File không phải JSON hợp lệ.");
+    }
+    const shape = z
+      .object({ source: z.string().max(500) })
+      .passthrough()
+      .refine((d) => ["pillars", "contentItems", "brandEntries", "priceEntries"].some((k) => Array.isArray((d as Record<string, unknown>)[k])), "File không đúng định dạng workspace.");
+    const parsed = shape.safeParse(data);
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "File không đúng định dạng workspace.");
+
+    const db = await getDb();
+    const [flag] = await db.select().from(schema.appSettings).where(eq(schema.appSettings.key, "private_seed_loaded")).limit(1);
+    if (flag) return fail("Dữ liệu workspace đã được nạp trước đó. Không nạp lại để tránh trùng lặp.");
+
+    const { importWorkspace } = await import("@/lib/db/seed/private");
+    await db.transaction(async (tx) => {
+      await importWorkspace(tx as unknown as typeof db, parsed.data as Parameters<typeof importWorkspace>[1]);
+      await tx.insert(schema.appSettings).values({ key: "private_seed_loaded", value: { at: new Date().toISOString(), source: parsed.data.source, by: user.email } });
+    });
+    await logActivity(db, { actorId: user.id, action: "data.import_workspace", entityType: "workspace", summary: `Nạp dữ liệu workspace từ ${file.name}` });
+    done();
+    return ok(null, "Đã nạp dữ liệu workspace");
+  });
+}

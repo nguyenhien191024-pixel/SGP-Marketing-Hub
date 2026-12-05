@@ -59,13 +59,11 @@ Mở http://localhost:3000. Không cần cài database: khi `DATABASE_URL` để
 - **Google Sheets**: hệ thống không ghi vào Sheet gốc. Xuất Sheet ra CSV/XLSX → Content Calendar → *Nhập*. Hỗ trợ cả cột của sheet CONTENT CALENDAR (NGÀY, DẠNG, PILLAR, ANGLE, TITLE, ON AIR, LINK AIR, TRẠNG THÁI…).
 - Giá cước, thời gian vận chuyển, chính sách **không hard-code** — tất cả quản lý trong Brand Knowledge, có trạng thái xác minh.
 
-## Triển khai production (khi được duyệt)
+## Triển khai production
 
-1. Tạo project Supabase → lấy connection string (server-side) → `DATABASE_URL`.
-2. Đặt `SESSION_SECRET` (≥ 32 byte ngẫu nhiên), `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`.
-3. `npm run db:migrate`, rồi `psql "$DATABASE_URL" -f supabase/rls.sql`.
-4. `npm run build && npm start` (hoặc deploy lên Vercel với các biến môi trường trên).
-5. Đăng nhập admin, đổi mật khẩu, tạo tài khoản thành viên trong Settings.
+Hướng dẫn từng bước (Supabase + Vercel, không cần cài gì): [docs/DEPLOY.md](docs/DEPLOY.md).
+
+Tóm tắt: `DATABASE_URL` (Supabase Session pooler), `DB_AUTO_MIGRATE=true`, `SESSION_SECRET` (≥ 32 ký tự), `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` (≥ 10 ký tự). Lần chạy đầu tự tạo bảng, bật Row Level Security (migration `0001_enable_rls`) và tạo Admin. Dữ liệu kinh doanh nạp một lần qua Settings → Dữ liệu & Backup.
 
 Chi tiết kiến trúc, bảo mật và backup: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

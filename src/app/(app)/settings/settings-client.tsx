@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Pencil, Plus, Trash2, UserPlus } from "lucide-react";
 import { ROLE_LABELS, ROLES } from "@/lib/rbac";
-import { createUser, deleteStatus, saveForbiddenTerms, saveMarket, savePlatform, saveStatus, saveTheme, updateUser } from "@/server/settings";
+import { createUser, deleteStatus, importWorkspaceFile, saveForbiddenTerms, saveMarket, savePlatform, saveStatus, saveTheme, updateUser } from "@/server/settings";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Textarea } from "@/components/ui/input";
 import { EntityFormDialog } from "@/components/shared/entity-form";
@@ -202,6 +202,30 @@ export function ForbiddenTermsForm({ initial, disabled }: { initial: string; dis
         <Textarea id="terms" rows={12} disabled={disabled} value={text} onChange={(e) => setText(e.target.value)} />
       </Field>
       {!disabled ? <Button type="submit" disabled={pending}>Lưu quy tắc</Button> : null}
+    </form>
+  );
+}
+
+export function WorkspaceImportForm() {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  return (
+    <form
+      className="flex flex-wrap items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget);
+        start(async () => {
+          const res = await importWorkspaceFile(fd);
+          if (res.ok) {
+            toast.success(res.message ?? "Đã nạp");
+            router.refresh();
+          } else toast.error(res.error);
+        });
+      }}
+    >
+      <input type="file" name="file" accept="application/json,.json" required aria-label="File workspace JSON" className="text-xs file:mr-2 file:rounded-md file:border file:border-input file:bg-surface file:px-2.5 file:py-1 file:text-xs" />
+      <Button type="submit" size="sm" disabled={pending}>Nạp dữ liệu</Button>
     </form>
   );
 }

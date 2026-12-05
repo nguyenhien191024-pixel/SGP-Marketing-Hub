@@ -10,7 +10,7 @@ import { Badge, ColorDot } from "@/components/ui/badge";
 import { EmptyState, Notice } from "@/components/ui/feedback";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { ForbiddenTermsForm, MarketButton, PlatformButton, StatusButton, StatusDelete, ThemeForm, UserButton } from "./settings-client";
+import { ForbiddenTermsForm, MarketButton, PlatformButton, StatusButton, StatusDelete, ThemeForm, UserButton, WorkspaceImportForm } from "./settings-client";
 
 export const metadata = { title: "Settings · SGP Marketing Hub" };
 
@@ -268,9 +268,23 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
     );
   }
 
-  function DataTab({ isAdmin }: { isAdmin: boolean }) {
+  async function DataTab({ isAdmin }: { isAdmin: boolean }) {
+    const [flag] = await db.select().from(schema.appSettings).where(eq(schema.appSettings.key, "private_seed_loaded")).limit(1);
+    const loaded = flag?.value as { at?: string; source?: string } | undefined;
     return (
       <div className="grid max-w-4xl gap-4 md:grid-cols-2">
+        {isAdmin ? (
+          <Card className="md:col-span-2">
+            <CardHeader title="Nạp dữ liệu workspace (một lần)" description="Dùng khi khởi tạo hệ thống mới: nạp pillar, angle, Brand Knowledge, giá cước (ở trạng thái Chờ xác nhận), lịch nội dung từ file workspace .json." />
+            <CardBody>
+              {loaded ? (
+                <p className="text-xs text-muted-foreground">Đã nạp lúc {formatDateTime(loaded.at)}{loaded.source ? ` · Nguồn: ${loaded.source}` : ""}.</p>
+              ) : (
+                <WorkspaceImportForm />
+              )}
+            </CardBody>
+          </Card>
+        ) : null}
         <Card>
           <CardHeader title="Xuất nội dung" description="CSV hoặc Excel, có thể mở lại bằng Google Sheets." />
           <CardBody className="flex gap-2">

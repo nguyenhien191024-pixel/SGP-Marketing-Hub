@@ -24,13 +24,21 @@ async function connect(): Promise<DB> {
   if (url) {
     const { default: postgres } = await import("postgres");
     const { drizzle } = await import("drizzle-orm/postgres-js");
-    const client = postgres(url, { max: 5, prepare: false });
+    // Serverless (Vercel): one connection per instance. Use Supabase's *Session* pooler (port 5432)
+    // so the advisory lock below holds for the whole migration.
+    const client = postgres(url, { max: process.env.VERCEL ? 1 : 5, prepare: false });
     const db = drizzle(client, { schema });
-    if (process.env.DB_AUTO_MIGRATE === "true") {
-      const { migrate } = await import("drizzle-orm/postgres-js/migrator");
-      await migrate(db, { migrationsFolder: MIGRATIONS_DIR });
+    // Serialise first-boot work across concurrent cold starts.
+    await client`select pg_advisory_lock(472019)`;
+    try {
+      if (process.env.DB_AUTO_MIGRATE === "true") {
+        const { migrate } = await import("drizzle-orm/postgres-js/migrator");
+        await migrate(db, { migrationsFolder: MIGRATIONS_DIR });
+      }
+      await bootstrap(db);
+    } finally {
+      await client`select pg_advisory_unlock(472019)`;
     }
-    await bootstrap(db);
     return db;
   }
 
