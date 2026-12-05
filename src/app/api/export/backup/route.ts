@@ -40,6 +40,7 @@ export async function GET() {
     channelMetrics: db.select().from(schema.channelMetrics),
     kpiTargets: db.select().from(schema.kpiTargets),
     activityLog: db.select().from(schema.activityLog),
+    savedViews: db.select().from(schema.savedViews),
   };
   const data: Record<string, unknown> = {};
   for (const [k, q] of Object.entries(tables)) data[k] = await q;

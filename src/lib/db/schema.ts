@@ -513,6 +513,22 @@ export const activityLog = pgTable(
   (t) => [index("activity_entity_idx").on(t.entityType, t.entityId)],
 );
 
+/** Personal saved filters ("views") per page, e.g. /calendar?view=table&tab=overdue&pillar=… */
+export const savedViews = pgTable(
+  "saved_views",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    page: text("page").notNull(),
+    name: text("name").notNull(),
+    query: text("query").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("saved_views_user_page_idx").on(t.userId, t.page)],
+);
+
 export type User = typeof users.$inferSelect;
 export type ContentItem = typeof contentItems.$inferSelect;
 export type Pillar = typeof pillars.$inferSelect;
@@ -523,3 +539,4 @@ export type BrandEntry = typeof brandEntries.$inferSelect;
 export type PriceEntry = typeof priceEntries.$inferSelect;
 export type WorkflowStatus = typeof workflowStatuses.$inferSelect;
 export type ApprovalRequest = typeof approvalRequests.$inferSelect;
+export type SavedView = typeof savedViews.$inferSelect;

@@ -36,6 +36,7 @@ alter table public."pillars" enable row level security;
 alter table public."platforms" enable row level security;
 alter table public."price_entries" enable row level security;
 alter table public."services" enable row level security;
+alter table public."saved_views" enable row level security;
 alter table public."users" enable row level security;
 alter table public."workflow_statuses" enable row level security;
 
@@ -65,6 +66,7 @@ revoke all on table public."pillars" from anon, authenticated;
 revoke all on table public."platforms" from anon, authenticated;
 revoke all on table public."price_entries" from anon, authenticated;
 revoke all on table public."services" from anon, authenticated;
+revoke all on table public."saved_views" from anon, authenticated;
 revoke all on table public."users" from anon, authenticated;
 revoke all on table public."workflow_statuses" from anon, authenticated;
 

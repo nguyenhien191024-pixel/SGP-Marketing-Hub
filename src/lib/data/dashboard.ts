@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { listContent, type ContentFilters } from "./content";
 import { isOverdue, IN_PRODUCTION_STATUSES, PUBLISHED_STATUSES } from "@/lib/workflow";
@@ -97,6 +97,35 @@ export async function getDashboard(filters: ContentFilters & { from: string; to:
     .where(and(lte(schema.channelMetrics.periodStart, filters.to), gte(schema.channelMetrics.periodEnd, filters.from)))
     .orderBy(desc(schema.channelMetrics.periodEnd));
 
+  // History for sparklines: every period recorded for the platform/metric pairs shown this month.
+  const channelHistory = channel.length
+    ? await db
+        .select({
+          platform: schema.channelMetrics.platform,
+          metric: schema.channelMetrics.metric,
+          periodStart: schema.channelMetrics.periodStart,
+          periodEnd: schema.channelMetrics.periodEnd,
+          value: schema.channelMetrics.value,
+        })
+        .from(schema.channelMetrics)
+        .where(inArray(schema.channelMetrics.platform, [...new Set(channel.map((c) => c.platform))]))
+        .orderBy(asc(schema.channelMetrics.periodStart))
+    : [];
+
+  // Where the numbers come from and when they were last entered.
+  const metricSources = ids.length
+    ? await db
+        .select({ source: schema.contentMetrics.source, at: sql<string>`max(${schema.contentMetrics.createdAt})` })
+        .from(schema.contentMetrics)
+        .where(inArray(schema.contentMetrics.contentId, ids))
+        .groupBy(schema.contentMetrics.source)
+    : [];
+  const stampTimes = [...channel.map((c) => new Date(c.createdAt).getTime()), ...metricSources.map((m) => new Date(m.at).getTime())].filter((t) => !Number.isNaN(t));
+  const stamp = {
+    sources: [...channel.map((c) => c.source), ...metricSources.map((m) => m.source)],
+    at: stampTimes.length ? new Date(Math.max(...stampTimes)) : null,
+  };
+
   const period = filters.from.slice(0, 7);
   const kpis = await db.select().from(schema.kpiTargets).where(eq(schema.kpiTargets.period, period));
 
@@ -119,6 +148,8 @@ export async function getDashboard(filters: ContentFilters & { from: string; to:
     platformPerf: [...platformPerf.entries()].map(([platform, v]) => ({ platform, ...v })),
     topContent,
     channel,
+    channelHistory,
+    stamp,
     kpis,
     publishedCount: published.length,
     reelCount: published.filter((r) => r.format === "Reel").length,

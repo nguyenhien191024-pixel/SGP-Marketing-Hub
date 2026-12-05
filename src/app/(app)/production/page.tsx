@@ -5,6 +5,10 @@ import { can } from "@/lib/rbac";
 import { todayVN, addDays } from "@/lib/dates";
 import { PageHeader } from "@/components/ui/page-header";
 import { FilterBar } from "@/components/shared/filter-bar";
+import { CountTabs } from "@/components/shared/count-tabs";
+import { SavedViews } from "@/components/shared/saved-views";
+import { applyTab, countTabs, quickTabs } from "@/lib/quick-filters";
+import { listViews } from "@/lib/data/views";
 import { CreateContentDialog } from "@/components/shared/create-content-dialog";
 import { KanbanBoard } from "./kanban-board";
 
@@ -17,12 +21,15 @@ export default async function ProductionPage({ searchParams }: PageProps<"/produ
   const range = typeof sp.range === "string" ? sp.range : "active";
   const filters = readFilters(sp);
   // Default: everything not yet published + items published in the last 14 days.
-  const [rows, lookups] = await Promise.all([listContent(filters), getLookups()]);
-  const visible = rows.filter((r) => {
+  const [rows, lookups, views] = await Promise.all([listContent(filters), getLookups(), listViews(user.id, "/production")]);
+  const inRange = rows.filter((r) => {
     if (range === "all") return true;
     if (r.status === "published" || r.status === "tracking") return (r.publishDate ?? "") >= addDays(today, -14);
     return true;
   });
+  const ctx = { userId: user.id, today, statuses: lookups.statuses };
+  const tabs = quickTabs(["all", "mine", "pending", "changes", "overdue", "verify", "nopillar", "unscheduled"]);
+  const visible = applyTab(inRange, ctx, tabs, typeof sp.tab === "string" ? sp.tab : "all");
   return (
     <div>
       <PageHeader
@@ -39,7 +46,10 @@ export default async function ProductionPage({ searchParams }: PageProps<"/produ
             { key: "platform", label: "Nền tảng", options: lookups.platforms.map((p) => ({ value: p.key, label: p.name })) },
             { key: "campaign", label: "Campaign", options: lookups.campaigns.map((c) => ({ value: c.id, label: c.name })) },
           ]}
-        />
+        >
+          <SavedViews page="/production" views={views} />
+        </FilterBar>
+        <CountTabs tabs={countTabs(inRange, ctx, tabs)} />
       </PageHeader>
       <KanbanBoard rows={visible} lookups={lookups} today={today} canMove={can(user.role, "content.move")} />
     </div>

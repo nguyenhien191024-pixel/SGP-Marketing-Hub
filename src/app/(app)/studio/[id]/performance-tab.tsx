@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, Notice } from "@/components/ui/feedback";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import type { Detail } from "./studio-editor";
+import { SourceStamp } from "@/components/shared/source-stamp";
 
 const FIELDS = [
   ["views", "Views"], ["reach", "Reach"], ["impressions", "Impressions"], ["engagement", "Engagement"],
@@ -71,6 +72,13 @@ export function PerformanceTab({
               <div className="flex items-end md:col-span-5"><Button type="submit" disabled={pending}>Lưu số liệu</Button></div>
             </form>
           </CardBody>
+        ) : null}
+        {metrics.length > 0 ? (
+          <SourceStamp
+            className="border-b px-4 py-2"
+            sources={metrics.map((m) => m.source)}
+            at={metrics.map((m) => String(m.createdAt)).sort().at(-1) ?? null}
+          />
         ) : null}
         {metrics.length === 0 ? (
           <EmptyState title="Chưa có số liệu" description="Nhập sau khi bài đã đăng 24h / 7 ngày để so sánh." />

@@ -1,16 +1,17 @@
-import { asc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gte, lte, ne, sql } from "drizzle-orm";
 import { Layers } from "lucide-react";
 import { requireUser } from "@/lib/auth/dal";
 import { getDb, schema } from "@/lib/db";
 import { getLookups } from "@/lib/data/lookups";
 import { can } from "@/lib/rbac";
 import { FUNNEL_STAGES } from "@/lib/constants";
-import { formatShortDate } from "@/lib/dates";
+import { addDays, formatShortDate, startOfWeek, todayVN } from "@/lib/dates";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge, ColorDot } from "@/components/ui/badge";
 import { EmptyState, Notice } from "@/components/ui/feedback";
 import { PillarBullets } from "@/components/shared/pillar-bullets";
+import { Sparkline, TrendDelta } from "@/components/shared/sparkline";
 import { AngleActions, NewAngleButton, NewPillarButton, ObjectiveButton, PillarEditButton } from "./strategy-client";
 
 export const metadata = { title: "Content Strategy · SGP Marketing Hub" };
@@ -30,6 +31,21 @@ export default async function StrategyPage() {
       .groupBy(schema.contentItems.pillarId, schema.contentItems.angleId),
     getLookups(),
   ]);
+  // Cadence: content per pillar per week (by publish date, any status), last 12 weeks incl. this week.
+  const thisWeek = startOfWeek(todayVN());
+  const weeks = Array.from({ length: 12 }, (_, i) => addDays(thisWeek, -7 * (11 - i)));
+  const dated = await db
+    .select({ pillarId: schema.contentItems.pillarId, publishDate: schema.contentItems.publishDate })
+    .from(schema.contentItems)
+    .where(and(eq(schema.contentItems.archived, false), gte(schema.contentItems.publishDate, weeks[0]), lte(schema.contentItems.publishDate, addDays(thisWeek, 6))));
+  const weekIndex = (d: string) => weeks.findLastIndex((w) => d >= w);
+  const cadence = (pillarId: string | null | "all") => {
+    const counts = new Array(12).fill(0) as number[];
+    for (const r of dated) if (r.publishDate && (pillarId === "all" || r.pillarId === pillarId)) counts[weekIndex(r.publishDate)]++;
+    const last4 = counts.slice(8).reduce((a, b) => a + b, 0);
+    const prev4 = counts.slice(4, 8).reduce((a, b) => a + b, 0);
+    return { counts, thisWeek: counts[11], last4, prev4 };
+  };
   const editable = can(user.role, "strategy.manage");
   const total = counts.reduce((s, c) => s + c.n, 0);
   const byPillar = (id: string) => counts.filter((c) => c.pillarId === id).reduce((s, c) => s + c.n, 0);
@@ -85,6 +101,43 @@ export default async function StrategyPage() {
           </div>
         </Card>
       </div>
+
+      <Card className="mt-4">
+        <CardHeader
+          title="Nhịp nội dung theo pillar · 12 tuần"
+          description={`Số nội dung có ngày đăng trong từng tuần (mọi trạng thái), từ tuần ${formatShortDate(weeks[0])} đến tuần này. Nguồn: Content Calendar.`}
+        />
+        <div className="scroll-thin overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="bg-surface-2/60 text-left font-mono text-[10.5px] uppercase tracking-wide text-muted-foreground">
+              <tr>
+                <th className="px-4 py-2 font-medium">Pillar</th>
+                <th className="px-3 py-2 font-medium">Xu hướng 12 tuần</th>
+                <th className="px-3 py-2 text-right font-medium">Tuần này</th>
+                <th className="px-3 py-2 text-right font-medium">4 tuần gần nhất</th>
+                <th className="px-3 py-2 text-right font-medium">So với 4 tuần trước</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {[...pillars.map((p) => ({ id: p.id, code: p.code, name: p.name, color: p.color })), { id: "all", code: "Σ", name: "Tất cả nội dung", color: "var(--muted-foreground)" }].map((p) => {
+                const c = cadence(p.id);
+                return (
+                  <tr key={p.id} className={p.id === "all" ? "font-medium" : ""}>
+                    <td className="px-4 py-2"><span className="inline-flex items-center gap-1.5"><ColorDot color={p.color} /><span className="font-mono">{p.code}</span> {p.name}</span></td>
+                    <td className="px-3 py-1.5">
+                      <Sparkline points={c.counts.map((v, i) => ({ label: `Tuần ${formatShortDate(weeks[i])}`, value: v }))} color={p.color} width={120} label={`Số nội dung ${p.code} theo tuần`} />
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">{c.thisWeek}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{c.last4}</td>
+                    <td className="px-3 py-2 text-right"><TrendDelta current={c.last4} previous={c.prev4} /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="border-t px-4 py-2 text-[11px] text-muted-foreground">Đây là nhịp sản xuất/đăng, không phải hiệu quả. Hiệu quả theo pillar cần số liệu Views/Leads từng bài (Content Studio → Performance).</p>
+      </Card>
 
       <h2 className="mb-2 mt-6 text-sm font-semibold">Content Pillars & Angles</h2>
       <div className="space-y-4">

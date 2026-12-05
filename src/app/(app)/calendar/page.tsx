@@ -5,6 +5,10 @@ import { addDays, endOfMonth, isValidISODate, monthGrid, startOfMonth, startOfWe
 import { can } from "@/lib/rbac";
 import { PageHeader } from "@/components/ui/page-header";
 import { FilterBar } from "@/components/shared/filter-bar";
+import { CountTabs } from "@/components/shared/count-tabs";
+import { SavedViews } from "@/components/shared/saved-views";
+import { applyTab, countTabs, quickTabs } from "@/lib/quick-filters";
+import { listViews } from "@/lib/data/views";
 import { CalendarToolbar } from "./calendar-toolbar";
 import { MonthView } from "./month-view";
 import { WeekView } from "./week-view";
@@ -43,10 +47,15 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
   }
 
   const filters = readFilters(sp);
-  const [rows, lookups] = await Promise.all([
+  const [allRows, lookups, views] = await Promise.all([
     listContent({ ...filters, from, to, includeUnscheduled: view === "table" }),
     getLookups(),
+    listViews(user.id, "/calendar"),
   ]);
+  const ctx = { userId: user.id, today, statuses: lookups.statuses };
+  const tabs = quickTabs(view === "table" ? undefined : ["all", "mine", "pending", "changes", "overdue", "verify", "nopillar"]);
+  const tab = typeof sp.tab === "string" ? sp.tab : "all";
+  const rows = applyTab(allRows, ctx, tabs, tab);
 
   const perms = {
     create: can(user.role, "content.create"),
@@ -74,7 +83,10 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
             { key: "status", label: "Trạng thái", options: lookups.statuses.map((s) => ({ value: s.key, label: s.label })) },
             { key: "assignee", label: "Người phụ trách", options: lookups.users.map((u) => ({ value: u.id, label: u.name })) },
           ]}
-        />
+        >
+          <SavedViews page="/calendar" views={views} />
+        </FilterBar>
+        <CountTabs tabs={countTabs(allRows, ctx, tabs)} />
       </PageHeader>
 
       {view === "month" ? (

@@ -1,4 +1,6 @@
 import { PillarBullets } from "@/components/shared/pillar-bullets";
+import { Sparkline, TrendDelta } from "@/components/shared/sparkline";
+import { SourceStamp } from "@/components/shared/source-stamp";
 import Link from "next/link";
 import { AlertTriangle, ArrowRight, BadgeCheck, CalendarClock, CheckCircle2, FileText, Hammer, Info } from "lucide-react";
 import { requireUser } from "@/lib/auth/dal";
@@ -189,17 +191,37 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
               <div className="space-y-4">
                 {data.channel.length > 0 ? (
                   <div>
-                    <p className="mb-2 text-xs font-medium text-muted-foreground">Cấp trang (channel)</p>
+                    <p className="mb-2 flex items-baseline justify-between gap-2 text-xs font-medium text-muted-foreground">
+                      Cấp trang (channel)
+                      {data.channelHistory.length > 0 && !data.channel.some((m) => data.channelHistory.filter((h) => h.platform === m.platform && h.metric === m.metric).length >= 2) ? (
+                        <span className="text-[11px] font-normal">Xu hướng hiện khi có từ 2 kỳ số liệu</span>
+                      ) : null}
+                    </p>
                     <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-                      {data.channel.map((m) => (
-                        <div key={m.id} className="rounded-md border px-3 py-2">
-                          <p className="text-[11px] text-muted-foreground">{lookups.platforms.find((p) => p.key === m.platform)?.name} · {METRIC_LABELS[m.metric] ?? m.metric}</p>
-                          <p className="text-lg font-semibold tabular-nums">{Number(m.value).toLocaleString("vi-VN")}</p>
-                          <p className="truncate text-[10px] text-muted-foreground" title={m.source}>
-                            {formatShortDate(m.periodStart)}–{formatShortDate(m.periodEnd)} · {m.source}
-                          </p>
-                        </div>
-                      ))}
+                      {data.channel.map((m) => {
+                        const history = data.channelHistory.filter((h) => h.platform === m.platform && h.metric === m.metric && h.periodStart <= m.periodStart).slice(-6);
+                        const prev = history.length > 1 ? Number(history[history.length - 2].value) : null;
+                        const platform = lookups.platforms.find((p) => p.key === m.platform);
+                        return (
+                          <div key={m.id} className="rounded-md border px-3 py-2">
+                            <p className="text-[11px] text-muted-foreground">{platform?.name} · {METRIC_LABELS[m.metric] ?? m.metric}</p>
+                            <div className="flex items-end justify-between gap-2">
+                              <p className="text-lg font-semibold tabular-nums">{Number(m.value).toLocaleString("vi-VN")}</p>
+                              {history.length >= 2 ? <Sparkline
+                                width={64}
+                                height={22}
+                                color={platform?.color}
+                                label={`${platform?.name ?? m.platform} ${METRIC_LABELS[m.metric] ?? m.metric} theo kỳ`}
+                                points={history.map((h) => ({ label: `${formatShortDate(h.periodStart)}–${formatShortDate(h.periodEnd)}`, value: Number(h.value) }))}
+                              /> : null}
+                            </div>
+                            <p className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+                              <span>{formatShortDate(m.periodStart)}–{formatShortDate(m.periodEnd)}</span>
+                              {prev !== null ? <span>kỳ trước <TrendDelta current={Number(m.value)} previous={prev} className="text-[10px]" /></span> : null}
+                            </p>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 ) : null}
@@ -234,6 +256,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
                 ) : null}
               </div>
             )}
+            <SourceStamp sources={data.stamp.sources} at={data.stamp.at} className="mt-3" />
             {data.kpis.length > 0 ? (
               <div className="mt-4 border-t pt-3">
                 <p className="mb-2 text-xs font-medium text-muted-foreground">KPI {monthLabel(from)}</p>

@@ -91,3 +91,25 @@ test("admin can manage ideas and convert one into content", async ({ page }) => 
   await page.waitForURL(/\/studio\//);
   await expect(page.getByLabel("Tiêu đề nội dung")).toHaveValue(idea);
 });
+
+test("count tabs filter content and saved views persist per user", async ({ page }) => {
+  await login(page, "admin@sgp.local");
+  await page.goto("/calendar?view=table");
+  const tabs = page.getByRole("navigation", { name: "Lọc nhanh" });
+  await tabs.getByRole("link", { name: /Chưa gắn pillar/ }).click();
+  await expect(page).toHaveURL(/tab=nopillar/);
+  await page.getByRole("button", { name: "Lưu bộ lọc" }).click();
+  await page.locator("#view-name").fill("Chưa gắn pillar");
+  await page.locator("form").getByRole("button", { name: "Lưu" }).click();
+  await expect(page.getByRole("button", { name: "Xoá bộ lọc Chưa gắn pillar" })).toBeVisible();
+  // Another user does not see it
+  const other = await page.context().browser()!.newContext();
+  const p2 = await other.newPage();
+  await login(p2, "content.creator@sgp.local");
+  await p2.goto("/calendar?view=table");
+  await expect(p2.getByRole("button", { name: "Xoá bộ lọc Chưa gắn pillar" })).toHaveCount(0);
+  await other.close();
+  // Owner deletes it
+  await page.getByRole("button", { name: "Xoá bộ lọc Chưa gắn pillar" }).click();
+  await expect(page.getByRole("button", { name: "Xoá bộ lọc Chưa gắn pillar" })).toHaveCount(0);
+});
