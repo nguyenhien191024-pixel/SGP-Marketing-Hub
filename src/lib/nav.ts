@@ -36,8 +36,8 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/modules/media-library", label: "Media Library", icon: "Images", phase: 2 },
       { href: "/modules/publishing", label: "Social Publishing", icon: "Send", phase: 2 },
-      { href: "/modules/analytics", label: "Social Analytics", icon: "BarChart3", phase: 2 },
-      { href: "/modules/campaigns", label: "Campaigns", icon: "Flag", phase: 2 },
+      { href: "/analytics", label: "Social Analytics", icon: "BarChart3" },
+      { href: "/campaigns", label: "Campaigns", icon: "Flag" },
       { href: "/modules/leads", label: "Leads", icon: "Contact", phase: 2 },
     ],
   },

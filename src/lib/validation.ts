@@ -225,3 +225,45 @@ export const MetricSchema = z.object({
   linkClicks: z.coerce.number().int().min(0).nullable().optional(),
   leads: z.coerce.number().int().min(0).nullable().optional(),
 });
+
+const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Màu dạng #RRGGBB");
+
+export const CampaignSchema = z
+  .object({
+    name: z.string().trim().min(2, "Bắt buộc").max(160),
+    objective: optionalText(2000),
+    bigIdea: optionalText(3000),
+    keyMessage: optionalText(1000),
+    targetAudience: optionalText(2000),
+    markets: keyList,
+    startDate: optionalDate,
+    endDate: optionalDate,
+    status: z.enum(["planned", "active", "paused", "done", "cancelled"]),
+    budgetNote: optionalText(1000),
+    kpi: optionalText(2000),
+    color: hexColor.default("#f97316"),
+  })
+  .refine((v) => !v.startDate || !v.endDate || v.endDate >= v.startDate, { message: "Ngày kết thúc phải sau ngày bắt đầu", path: ["endDate"] });
+
+const metricKey = z.string().trim().regex(/^[a-z][a-z0-9_]{1,39}$/, "Mã chỉ số: chữ thường, số, gạch dưới");
+
+export const ChannelMetricSchema = z
+  .object({
+    platform: z.string().trim().min(1).max(40),
+    metric: metricKey,
+    periodStart: z.string().refine(isValidISODate, "Ngày không hợp lệ"),
+    periodEnd: z.string().refine(isValidISODate, "Ngày không hợp lệ"),
+    value: z.coerce.number().min(0, "Không âm").max(1e12),
+    source: z.string().trim().min(2, "Ghi rõ nguồn số liệu").max(200),
+    note: optionalText(500),
+  })
+  .refine((v) => v.periodEnd >= v.periodStart, { message: "Ngày kết thúc phải sau ngày bắt đầu", path: ["periodEnd"] });
+
+export const KpiTargetSchema = z.object({
+  platform: z.string().trim().min(1).max(40),
+  period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Kỳ dạng YYYY-MM"),
+  metric: metricKey,
+  target: z.coerce.number().min(0, "Không âm").max(1e12),
+  status: z.enum(["proposed", "approved"]),
+  note: optionalText(500),
+});

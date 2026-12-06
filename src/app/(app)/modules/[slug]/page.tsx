@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { CheckCircle2, Clock } from "lucide-react";
 import { requireUser } from "@/lib/auth/dal";
 import { PageHeader } from "@/components/ui/page-header";
@@ -40,20 +40,8 @@ const MODULES: Record<string, { title: string; goal: string; scope: string[]; pr
     prerequisites: ["App Review của Meta/TikTok", "Token lưu ở biến môi trường/secret store"],
     guardrails: ["Chỉ nội dung trạng thái Approved mới vào hàng đợi.", "Mặc định cần một người bấm xác nhận cuối — không tự động đăng.", "Không phát sinh chi phí quảng cáo."],
   },
-  analytics: {
-    title: "Social Analytics",
-    goal: "Tổng hợp Reach, Views, Engagement, CTR, inbox, lead theo kênh/pillar/format/funnel stage.",
-    scope: ["Kéo số liệu tự động từ API (chỉ đọc)", "So sánh với KPI target", "Phân tích nội dung mạnh/yếu (giả thuyết, không kết luận nhân quả)", "Báo cáo tuần/tháng"],
-    prerequisites: ["Quyền đọc Insights của Page/TikTok Business", "Định nghĩa thống nhất cho từng metric"],
-    guardrails: ["Mọi số liệu phải có nguồn và thời điểm lấy."],
-  },
-  campaigns: {
-    title: "Campaigns",
-    goal: "Quản lý campaign: big idea, key message, timeline, ngân sách (chỉ ghi chú), KPI và nội dung liên quan.",
-    scope: ["Brief campaign + funnel plan", "Timeline & milestone", "Báo cáo campaign"],
-    prerequisites: ["Mẫu brief campaign được duyệt"],
-    guardrails: ["Không tự thay đổi ngân sách quảng cáo."],
-  },
+
+
   leads: {
     title: "Leads",
     goal: "Ghi nhận lead/yêu cầu báo giá từ inbox, form website, hotline và gắn nguồn nội dung.",
@@ -78,6 +66,9 @@ export async function generateMetadata({ params }: PageProps<"/modules/[slug]">)
 export default async function ModulePage({ params }: PageProps<"/modules/[slug]">) {
   await requireUser();
   const { slug } = await params;
+  // Modules that graduated from the roadmap keep their old links working.
+  if (slug === "analytics") redirect("/analytics");
+  if (slug === "campaigns") redirect("/campaigns");
   const m = MODULES[slug];
   if (!m) notFound();
   return (

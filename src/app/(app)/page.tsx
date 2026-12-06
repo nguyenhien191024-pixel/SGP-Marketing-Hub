@@ -17,20 +17,8 @@ import { Avatar } from "@/components/ui/avatar";
 import { FilterBar } from "@/components/shared/filter-bar";
 import { ApprovalBadge, ContentLink, PillarTag, StatusBadge, VerifyFlag } from "@/components/shared/content-bits";
 import { cn } from "@/lib/utils";
+import { METRIC_LABELS } from "@/lib/metrics";
 
-const METRIC_LABELS: Record<string, string> = {
-  views: "Views",
-  viewers: "Viewers",
-  reach: "Reach",
-  impressions: "Impressions",
-  engagement: "Engagement",
-  link_clicks: "Link clicks",
-  new_followers: "Follower mới",
-  followers: "Followers",
-  leads: "Leads",
-  posts: "Số bài",
-  reels: "Số Reel",
-};
 
 export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const user = await requireUser();

@@ -113,3 +113,42 @@ test("count tabs filter content and saved views persist per user", async ({ page
   await page.getByRole("button", { name: "Xoá bộ lọc Chưa gắn pillar" }).click();
   await expect(page.getByRole("button", { name: "Xoá bộ lọc Chưa gắn pillar" })).toHaveCount(0);
 });
+
+test("campaign brief and sourced channel metrics (no fake numbers)", async ({ page }) => {
+  await login(page, "admin@sgp.local");
+  await page.goto("/campaigns");
+  await page.getByRole("button", { name: "Tạo campaign" }).first().click();
+  const name = `Campaign E2E ${Date.now()}`;
+  await page.locator("#f-name").fill(name);
+  await page.locator("#f-startDate").fill("2027-01-01");
+  await page.locator("#f-endDate").fill("2027-01-31");
+  await page.locator("#f-objective").fill("Tăng yêu cầu báo giá tuyến Mỹ [cần xác minh]");
+  await page.getByRole("dialog").getByRole("button", { name: "Lưu" }).click();
+  await page.waitForURL(/\/campaigns\/[0-9a-f-]{36}/);
+  await expect(page.getByRole("heading", { name })).toBeVisible();
+  await expect(page.getByText("Chưa có số liệu.")).toBeVisible();
+
+  // Analytics: channel metric requires a source
+  await page.goto("/analytics?month=2026-12");
+  await expect(page.getByRole("heading", { name: "Social Analytics" })).toBeVisible();
+  await page.getByRole("button", { name: "Nhập số liệu kênh" }).first().click();
+  await page.locator("#f-periodStart").fill("2026-12-01");
+  await page.locator("#f-periodEnd").fill("2026-12-05");
+  await page.locator("#f-value").fill("1234");
+  await page.getByRole("dialog").getByRole("button", { name: "Lưu" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible(); // blocked: no source
+  await page.locator("#f-source").fill("Meta Business Suite → Insights");
+  await page.getByRole("dialog").getByRole("button", { name: "Lưu" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("1.234").first()).toBeVisible();
+
+  // Viewer cannot enter metrics
+  const other = await page.context().browser()!.newContext();
+  const v = await other.newPage();
+  await login(v, "viewer@sgp.local");
+  await v.goto("/analytics");
+  await expect(v.getByRole("button", { name: "Nhập số liệu kênh" })).toHaveCount(0);
+  await v.goto("/campaigns");
+  await expect(v.getByRole("button", { name: "Tạo campaign" })).toHaveCount(0);
+  await other.close();
+});
