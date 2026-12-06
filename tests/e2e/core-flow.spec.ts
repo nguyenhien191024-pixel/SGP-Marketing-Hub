@@ -152,3 +152,16 @@ test("campaign brief and sourced channel metrics (no fake numbers)", async ({ pa
   await expect(v.getByRole("button", { name: "Tạo campaign" })).toHaveCount(0);
   await other.close();
 });
+
+test("facebook connector: cron endpoint is protected and the page shows the connection state", async ({ page, request }) => {
+  expect((await request.get("/api/cron/meta-sync")).status()).toBe(401);
+  expect((await request.get("/api/cron/meta-sync", { headers: { authorization: "Bearer wrong-secret-wrong-secret-12" } })).status()).toBe(401);
+  const okRes = await request.get("/api/cron/meta-sync", { headers: { authorization: "Bearer e2e-cron-secret-0123456789abcdef" } });
+  expect(await okRes.json()).toEqual({ ok: false, error: "meta_not_configured" });
+
+  await login(page, "admin@sgp.local");
+  await page.goto("/analytics");
+  await expect(page.getByRole("heading", { name: "Kết nối Facebook Page" })).toBeVisible();
+  await expect(page.getByText("Chưa kết nối", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Đồng bộ ngay" })).toHaveCount(0);
+});

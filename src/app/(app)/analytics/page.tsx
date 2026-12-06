@@ -6,7 +6,7 @@ import { getLookups } from "@/lib/data/lookups";
 import { getAnalytics, type Dimension } from "@/lib/data/analytics";
 import { METRIC_LABELS, monthValue } from "@/lib/metrics";
 import { FUNNEL_STAGES } from "@/lib/constants";
-import { addMonths, endOfMonth, formatShortDate, monthLabel, startOfMonth, todayVN } from "@/lib/dates";
+import { addMonths, endOfMonth, formatDateTime, formatShortDate, monthLabel, startOfMonth, todayVN } from "@/lib/dates";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge, ColorDot } from "@/components/ui/badge";
@@ -22,9 +22,13 @@ import {
   DeleteKpiButton,
   ImportMetricsForm,
   KpiButton,
+  SyncMetaButton,
 } from "./analytics-client";
+import { lastMetaSync, metaConfigured } from "@/server/meta-sync";
 
 export const metadata = { title: "Social Analytics · SGP Marketing Hub" };
+// Manual Facebook sync runs inside a server action on this page.
+export const maxDuration = 60;
 
 const DIMENSIONS: { value: Dimension; label: string }[] = [
   { value: "pillar", label: "Pillar" },
@@ -55,7 +59,8 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/analyt
   const by = (DIMENSIONS.find((d) => d.value === str("by"))?.value ?? "pillar") as Dimension;
   const lookups = await getLookups();
   const platform = lookups.platforms.some((p) => p.key === str("platform")) ? str("platform") : undefined;
-  const data = await getAnalytics({ month, platform, by });
+  const [data, metaLast] = await Promise.all([getAnalytics({ month, platform, by }), lastMetaSync()]);
+  const metaOn = metaConfigured();
 
   const canMetrics = can(user.role, "metrics.edit");
   const canKpi = can(user.role, "strategy.manage");
@@ -110,6 +115,8 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/analyt
         <Stat label="Có số liệu" value={data.counts.measured} hint="Bài đã đăng có ít nhất 1 lần đo" />
         <Stat label="Thiếu số liệu" value={data.counts.missing} hint="Bài đã đăng chưa nhập số" />
       </div>
+
+      <MetaCard configured={metaOn} last={metaLast} canSync={canMetrics} metricName={metricName} />
 
       {/* KPI */}
       <Card className="mt-4">
@@ -351,5 +358,84 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/analyt
       ) : null}
 
     </div>
+  );
+}
+
+function MetaCard({
+  configured,
+  last,
+  canSync,
+  metricName,
+}: {
+  configured: boolean;
+  last: Awaited<ReturnType<typeof lastMetaSync>>;
+  canSync: boolean;
+  metricName: (m: string) => string;
+}) {
+  const r = last?.report;
+  return (
+    <Card className="mt-4">
+      <CardHeader
+        title="Kết nối Facebook Page"
+        description="Chỉ đọc số liệu qua Meta Graph API, tự động 1 lần/ngày (khoảng 7h sáng). Không đăng bài, không chạm quảng cáo."
+        action={
+          <div className="flex items-center gap-2">
+            <Badge tone={!configured ? "muted" : r?.ok ? "success" : r ? "danger" : "info"}>
+              {!configured ? "Chưa kết nối" : r?.ok ? "Đang hoạt động" : r ? "Lần gần nhất lỗi" : "Đã cấu hình"}
+            </Badge>
+            {configured && canSync ? <SyncMetaButton /> : null}
+          </div>
+        }
+      />
+      <CardBody className="space-y-2 text-sm">
+        {!configured ? (
+          <p className="text-xs text-muted-foreground">
+            Cần khai báo <code>META_PAGE_TOKEN</code> và <code>CRON_SECRET</code> trong Environment Variables của Vercel (không dán token vào Hub hay gửi qua chat). Trong lúc chưa kết nối, vẫn nhập tay hoặc import CSV như bình thường.
+          </p>
+        ) : !last ? (
+          <p className="text-xs text-muted-foreground">Chưa đồng bộ lần nào. Bấm “Đồng bộ ngay” để kiểm tra kết nối.</p>
+        ) : (
+          <>
+            <p className="text-xs text-muted-foreground">
+              Lần gần nhất: {formatDateTime(last.at)} ({r?.trigger === "cron" ? "tự động" : "thủ công"})
+              {r?.page ? <> · Page: <span className="text-foreground">{r.page.name}</span></> : null}
+              {r?.window ? <> · Kỳ {formatShortDate(r.window.from)} → {formatShortDate(r.window.to)}</> : null}
+            </p>
+            {r?.ok ? (
+              <>
+                <p className="text-xs">
+                  {r.channel.map((c) => `${metricName(c.metric)}: ${c.value.toLocaleString("vi-VN")}`).join(" · ") || "Không có chỉ số Page"}
+                  {" · "}Bài: {r.posts.stored}/{r.posts.scanned} khớp nội dung trong Hub
+                </p>
+                {r.unavailable.length ? (
+                  <p className="text-xs text-muted-foreground">Meta không trả: {r.unavailable.map(metricName).join(", ")} — nhập tay nếu cần.</p>
+                ) : null}
+                {r.unmatched.length ? (
+                  <details className="text-xs">
+                    <summary className="cursor-pointer text-muted-foreground">
+                      {r.unmatched.length} bài trên Page chưa khớp nội dung nào — dán link bài vào ô Published URL trong Content Studio
+                    </summary>
+                    <ul className="mt-1 max-h-48 list-disc space-y-0.5 overflow-y-auto pl-5">
+                      {r.unmatched.map((u) => (
+                        <li key={u.permalink}>
+                          {formatShortDate(u.created)} ·{" "}
+                          {u.permalink.startsWith("https://") ? (
+                            <a className="text-primary hover:underline" href={u.permalink} target="_blank" rel="noreferrer">{u.permalink}</a>
+                          ) : (
+                            u.permalink
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                ) : null}
+              </>
+            ) : (
+              <Notice tone="danger">{r?.error ?? "Đồng bộ thất bại."}</Notice>
+            )}
+          </>
+        )}
+      </CardBody>
+    </Card>
   );
 }

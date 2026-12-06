@@ -3,9 +3,10 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Download, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { Download, Pencil, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
 import { CHANNEL_METRICS, KPI_METRICS, METRIC_LABELS } from "@/lib/metrics";
 import { deleteChannelMetric, deleteContentMetric, deleteKpiTarget, importContentMetrics, saveChannelMetric, saveKpiTarget, type MetricImportReport } from "@/server/analytics";
+import { syncMetaNow } from "@/server/meta";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Notice } from "@/components/ui/feedback";
@@ -220,5 +221,28 @@ export function ImportMetricsForm({ platforms, defaultDate }: { platforms: Platf
         </Notice>
       ) : null}
     </div>
+  );
+}
+
+export function SyncMetaButton() {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      disabled={pending}
+      onClick={() =>
+        start(async () => {
+          const res = await syncMetaNow();
+          if (res.ok) {
+            toast.success(res.message);
+            router.refresh();
+          } else toast.error(res.error);
+        })
+      }
+    >
+      <RefreshCw className={pending ? "animate-spin" : undefined} /> {pending ? "Đang đồng bộ…" : "Đồng bộ ngay"}
+    </Button>
   );
 }

@@ -65,6 +65,8 @@ Hướng dẫn từng bước (Supabase + Vercel, không cần cài gì): [docs/
 
 Tóm tắt: `DATABASE_URL` (Supabase Session pooler), `DB_AUTO_MIGRATE=true`, `SESSION_SECRET` (≥ 32 ký tự), `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` (≥ 10 ký tự). Lần chạy đầu tự tạo bảng, bật Row Level Security (migration `0001_enable_rls`) và tạo Admin. Dữ liệu kinh doanh nạp một lần qua Settings → Dữ liệu & Backup.
 
+Kết nối Facebook Page để tự lấy số liệu hằng ngày (chỉ đọc): [docs/META-CONNECT.md](docs/META-CONNECT.md).
+
 Chi tiết kiến trúc, bảo mật và backup: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Nguyên tắc an toàn

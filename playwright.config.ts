@@ -30,6 +30,7 @@ export default defineConfig({
       PGLITE_DIR: ".data/e2e-pglite",
       SEED_ADMIN_PASSWORD: "E2e-Admin-Passw0rd",
       SKIP_PRIVATE_SEED: "true",
+      CRON_SECRET: "e2e-cron-secret-0123456789abcdef",
     },
   },
 });
